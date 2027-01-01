@@ -149,7 +149,9 @@ async function loadPhoto(file){if(!file)return;try{const url=URL.createObjectURL
 const KLABEL={booth:"ออกบูธ",off:"หยุด",leave:"ลา"};
 const PH={booth:"บูธที่ไหน เช่น เซ็นทรัลระยอง",off:"เหตุผลที่หยุด เช่น ธุระส่วนตัว",leave:"เหตุผลที่ลา เช่น ลาป่วย"};
 /* day-off quota per pay cycle (column F in the staff sheet); manager weekend auto-off doesn't count */
-const offUsed=name=>S.days.filter(d=>{const x=day(name,d);return x.status==="หยุด"&&!x.auto}).length;
+/* days off before QUOTA_FROM are not counted against the 4-day quota (manager's rule, 2027-01-01) */
+const QUOTA_FROM="2027-01-05";
+const offUsed=name=>S.days.filter(d=>{if(d<QUOTA_FROM)return false;const x=day(name,d);return x.status==="หยุด"&&!x.auto}).length;
 const me=()=>LS.get("rd-me")||"";
 /* two showrooms, each with its own duty roster */
 const SHOPS=["ริดดารา","ฮุนได"];
@@ -312,12 +314,12 @@ function renderSum(){$("#sumLbl").textContent=pLabel(S.period)+` · นับถ
   const tb=el("tbody");
   for(const shop of SHOPS){const L=staffOf(shop);if(!L.length)continue;
    tb.append(el("tr",{class:"grp"},el("td",{colspan:10},"โชว์รูม"+shop)));
-   for(const s of L){let sched=0,act=0,late=0,lateD=0,lateM=0,off=0,offQ=0,lv=0,bo=0,miss=0;
-    for(const d of S.days){const r=RS(shop)[d]||{};if(r.sched===s.name)sched++;const x=day(s.name,d);if(x.status==="หยุด"){off++;if(!x.auto)offQ++}if(x.status==="ลา")lv++;if(x.status==="ออกบูธ")bo++;
+   for(const s of L){const hasQ=s.quota!=null&&S.days[S.days.length-1]>=QUOTA_FROM;let sched=0,act=0,late=0,lateD=0,lateM=0,off=0,offQ=0,offB=0,lv=0,bo=0,miss=0;
+    for(const d of S.days){const r=RS(shop)[d]||{};if(r.sched===s.name)sched++;const x=day(s.name,d);if(x.status==="หยุด"){off++;if(!x.auto){if(d<QUOTA_FROM)offB++;else offQ++}}if(x.status==="ลา")lv++;if(x.status==="ออกบูธ")bo++;
       const lmn=d<=S.today?lateMin(s.name,d):0;if(lmn){late++;lateM+=lmn;if(dutyOn(d,shop)===s.name)lateD++}
       if(dutyOn(d,shop)===s.name){act++;if(d<S.today&&!x.in&&!x.status)miss++}}
     tb.append(el("tr",{},el("td",{},el("b",{},s.name),isMgr(s)?el("div",{class:"note"},"ผู้จัดการ"):null),[sched,act].map(v=>el("td",{class:"num"},v)),el("td",{class:"num"+(late?" late":"")},late),el("td",{class:"num"+(lateM?" late":"")},fmtHM(lateM)),el("td",{class:"num"+(lateD?" late":"")},isMgr(s)?"–":lateD*S.settings.deduct),
-      el("td",{class:"num"+(s.quota!=null&&offQ>s.quota?" late":"")},s.quota!=null?`${offQ}/${s.quota}`+(offQ>s.quota?` เกิน ${offQ-s.quota}`:""):off),[lv,bo].map(v=>el("td",{class:"num"},v)),el("td",{class:"num"+(miss?" late":"")},miss)))}}
+      el("td",{class:"num"+(hasQ&&offQ>s.quota?" late":"")},hasQ?`${offQ}/${s.quota}`+(offQ>s.quota?` เกิน ${offQ-s.quota}`:""):off,hasQ&&offB?el("div",{class:"note"},`ก่อน ${thShort(QUOTA_FROM)} หยุด ${offB} (ไม่นับ)`):null),[lv,bo].map(v=>el("td",{class:"num"},v)),el("td",{class:"num"+(miss?" late":"")},miss)))}}
   t.append(tb);
 }
 
@@ -338,7 +340,7 @@ function tick(){const now=new Date(Date.now()+drift);const off=S?S.settings.offs
   $("#clk").textContent=`${pad(sc.getHours())}:${pad(sc.getMinutes())}:${pad(sc.getSeconds())}`;$("#clk2").textContent=`ออกงานใช้เวลาจริง ${pad(now.getHours())}:${pad(now.getMinutes())}`}
 setInterval(tick,1000);tick();
 /* phones keep an old copy of the page (home-screen icon); check for a newer version and reload once if found */
-const APP_VERSION="2026-11-27e";
+const APP_VERSION="2027-01-01a";
 async function checkUpdate(){try{const t=await (await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"})).text();
   const m=t.match(/const APP_VERSION="([^"]+)"/);if(!m||m[1]===APP_VERSION)return;const k="rd-upd-"+m[1];
   try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1")}catch(e){}
